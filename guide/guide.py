@@ -17,7 +17,7 @@ DEFAULT_CONTENT = (
 
 
 def make_guide_embed(title, content, editor=None):
-    description = content or "The guide is currently empty. Use `.guide edit` to add content."
+    description = content or "The guide is currently empty."
 
     embed = discord.Embed(
         title=title[:256],
@@ -33,14 +33,17 @@ def make_guide_embed(title, content, editor=None):
     return embed
 
 
+# ==============================
+# TITLE EDITING MODAL
+# ==============================
+
 class GuideTitleModal(discord.ui.Modal):
     def __init__(self, cog, current_title):
-        super().__init__(title="Edit guide title", timeout=300)
+        super().__init__(title="Edit Guide Title", timeout=300)
         self.cog = cog
 
         self.title_input = discord.ui.TextInput(
-            label="Guide title",
-            placeholder="Enter a title",
+            label="Guide Title",
             default=current_title[:256],
             max_length=256,
             required=True,
@@ -53,7 +56,7 @@ class GuideTitleModal(discord.ui.Modal):
             interaction, PermissionLevel.MODERATOR
         ):
             return await interaction.response.send_message(
-                "You need Moderator permissions or higher to edit this guide.",
+                "You need Moderator permissions or higher.",
                 ephemeral=True,
             )
 
@@ -73,25 +76,35 @@ class GuideTitleModal(discord.ui.Modal):
             upsert=True,
         )
 
-        await self.cog.publish_to_channel(
+        message = await self.cog.publish_to_channel(
             editor=interaction.user.display_name
         )
 
+        if message is None:
+            return await interaction.followup.send(
+                "Title saved, but I couldn't update the guide channel.",
+                ephemeral=True,
+            )
+
         await interaction.followup.send(
-            "Guide title saved and the published guide has been updated.",
+            "Guide title successfully updated!",
             ephemeral=True,
         )
 
 
+# ==============================
+# CONTENT EDITING MODAL
+# ==============================
+
 class GuideContentModal(discord.ui.Modal):
     def __init__(self, cog, current_content):
-        super().__init__(title="Edit guide content", timeout=300)
+        super().__init__(title="Edit Guide Content", timeout=300)
         self.cog = cog
 
         self.content_input = discord.ui.TextInput(
-            label="Guide content",
+            label="Guide Content",
             style=discord.TextStyle.paragraph,
-            placeholder="Write the complete staff guide here...",
+            placeholder="Write your staff guide here...",
             default=current_content[:4000],
             max_length=4000,
             required=False,
@@ -104,7 +117,7 @@ class GuideContentModal(discord.ui.Modal):
             interaction, PermissionLevel.MODERATOR
         ):
             return await interaction.response.send_message(
-                "You need Moderator permissions or higher to edit this guide.",
+                "You need Moderator permissions or higher.",
                 ephemeral=True,
             )
 
@@ -118,52 +131,25 @@ class GuideContentModal(discord.ui.Modal):
             upsert=True,
         )
 
-        await self.cog.publish_to_channel(
+        message = await self.cog.publish_to_channel(
             editor=interaction.user.display_name
         )
 
-        await interaction.followup.send(
-            "Guide content saved and the published guide has been updated.",
-            ephemeral=True,
-        )
-
-
-class PublishedGuideView(discord.ui.View):
-    """Persistent button attached to the published guide message."""
-
-    def __init__(self, cog):
-        super().__init__(timeout=None)
-        self.cog = cog
-
-    @discord.ui.button(
-        label="Open Guide Editor",
-        style=discord.ButtonStyle.primary,
-        emoji="📝",
-        custom_id="editable_guide:open_editor",
-    )
-    async def open_editor(self, interaction, button):
-        if not await self.cog.has_interaction_permission(
-            interaction, PermissionLevel.MODERATOR
-        ):
-            return await interaction.response.send_message(
-                "You need Moderator permissions or higher to edit this guide.",
+        if message is None:
+            return await interaction.followup.send(
+                "Content saved, but I couldn't update the guide channel.",
                 ephemeral=True,
             )
 
-        record = await self.cog.get_record()
-
-        view = GuideEditorView(self.cog)
-
-        await interaction.response.send_message(
-            embed=make_guide_embed(
-                record.get("title", DEFAULT_TITLE),
-                record.get("content", DEFAULT_CONTENT),
-            ),
-            content="**Guide editor**",
-            view=view,
+        await interaction.followup.send(
+            "Guide content successfully updated!",
             ephemeral=True,
         )
 
+
+# ==============================
+# INTERACTIVE EDITOR
+# ==============================
 
 class GuideEditorView(discord.ui.View):
     def __init__(self, cog):
@@ -243,12 +229,12 @@ class GuideEditorView(discord.ui.View):
 
         if message is None:
             return await interaction.followup.send(
-                "I couldn't publish the guide. Check that I can view and send messages in the guide channel.",
+                "I couldn't publish the guide. Check the bot's channel permissions.",
                 ephemeral=True,
             )
 
         await interaction.followup.send(
-            f"Guide published: {message.jump_url}",
+            f"Guide published successfully: {message.jump_url}",
             ephemeral=True,
         )
 
@@ -265,11 +251,19 @@ class GuideEditorView(discord.ui.View):
         )
 
 
+# ==============================
+# MAIN PLUGIN
+# ==============================
+
 class EditableGuide(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.coll = bot.api.get_plugin_partition(self)
         self._startup_synced = False
+
+    # --------------------------
+    # DATABASE
+    # --------------------------
 
     async def get_record(self):
         record = await self.coll.find_one(
@@ -288,6 +282,10 @@ class EditableGuide(commands.Cog):
             await self.coll.insert_one(record)
 
         return record
+
+    # --------------------------
+    # GUIDE CHANNEL
+    # --------------------------
 
     async def get_guide_channel(self):
         channel = self.bot.get_channel(GUIDE_CHANNEL_ID)
@@ -309,6 +307,10 @@ class EditableGuide(commands.Cog):
 
         return channel
 
+    # --------------------------
+    # PUBLISH GUIDE
+    # --------------------------
+
     async def publish_to_channel(self, editor=None):
         record = await self.get_record()
         channel = await self.get_guide_channel()
@@ -323,7 +325,6 @@ class EditableGuide(commands.Cog):
         )
 
         message = None
-
         message_id = record.get("message_id")
 
         if message_id:
@@ -341,14 +342,16 @@ class EditableGuide(commands.Cog):
 
         try:
             if message is None:
+                # Public guide has NO editor button.
                 message = await channel.send(
-    embed=embed
-)
+                    embed=embed
+                )
             else:
+                # Remove any old buttons from previous versions.
                 await message.edit(
-    embed=embed,
-    view=None,
-)
+                    embed=embed,
+                    view=None,
+                )
 
         except (
             discord.Forbidden,
@@ -369,15 +372,20 @@ class EditableGuide(commands.Cog):
 
         return message
 
+    # --------------------------
+    # INTERACTION PERMISSIONS
+    # --------------------------
+
     async def has_interaction_permission(
         self, interaction, required_level
     ):
         user = interaction.user
 
-        if await self.bot.is_owner(user) or user.id == self.bot.user.id:
+        if await self.bot.is_owner(user):
             return True
 
         guild = interaction.guild
+
         member = guild.get_member(user.id) if guild else None
 
         if member is None:
@@ -430,6 +438,10 @@ class EditableGuide(commands.Cog):
 
         return False
 
+    # --------------------------
+    # STARTUP
+    # --------------------------
+
     @commands.Cog.listener()
     async def on_ready(self):
         if self._startup_synced:
@@ -453,9 +465,8 @@ class EditableGuide(commands.Cog):
                 int(message_id)
             )
 
-            await message.edit(
-                await message.edit(view=None)
-            )
+            # Remove the old public editor button.
+            await message.edit(view=None)
 
         except (
             discord.NotFound,
@@ -465,6 +476,10 @@ class EditableGuide(commands.Cog):
         ):
             pass
 
+    # --------------------------
+    # .GUIDE
+    # --------------------------
+
     @commands.group(
         name="guide",
         invoke_without_command=True,
@@ -473,6 +488,7 @@ class EditableGuide(commands.Cog):
         """View the current Modmail staff guide."""
 
         record = await self.get_record()
+
         message = await self.publish_to_channel()
 
         if message is not None:
@@ -491,6 +507,10 @@ class EditableGuide(commands.Cog):
                 )
             )
 
+    # --------------------------
+    # .GUIDE EDIT
+    # --------------------------
+
     @guide.command(name="edit")
     @checks.has_permissions(PermissionLevel.MODERATOR)
     async def guide_edit(self, ctx):
@@ -507,10 +527,14 @@ class EditableGuide(commands.Cog):
             view=GuideEditorView(self),
         )
 
+    # --------------------------
+    # .GUIDE PUBLISH
+    # --------------------------
+
     @guide.command(name="publish")
     @checks.has_permissions(PermissionLevel.MODERATOR)
     async def guide_publish(self, ctx):
-        """Publish or update the staff guide in the configured channel."""
+        """Publish or update the staff guide."""
 
         message = await self.publish_to_channel(
             editor=ctx.author.display_name
@@ -518,17 +542,21 @@ class EditableGuide(commands.Cog):
 
         if message is None:
             return await ctx.send(
-                "I couldn't publish the guide. Check my permissions in the guide channel."
+                "I couldn't publish the guide. Check my channel permissions."
             )
 
         await ctx.send(
-            f"Guide published: {message.jump_url}"
+            f"Guide published successfully: {message.jump_url}"
         )
+
+    # --------------------------
+    # .GUIDE RESET
+    # --------------------------
 
     @guide.command(name="reset")
     @checks.has_permissions(PermissionLevel.ADMINISTRATOR)
     async def guide_reset(self, ctx):
-        """Reset the guide to its default empty template."""
+        """Reset the staff guide."""
 
         await self.coll.update_one(
             {"_id": GUIDE_DOCUMENT_ID},
@@ -539,7 +567,7 @@ class EditableGuide(commands.Cog):
                     "channel_id": GUIDE_CHANNEL_ID,
                 },
                 "$setOnInsert": {
-                    "message_id": None
+                    "message_id": None,
                 },
             },
             upsert=True,
@@ -555,9 +583,13 @@ class EditableGuide(commands.Cog):
             )
 
         await ctx.send(
-            "The staff guide has been reset to its default template."
+            "The staff guide has been reset successfully."
         )
 
+
+# ==============================
+# PLUGIN SETUP
+# ==============================
 
 async def setup(bot):
     await bot.add_cog(EditableGuide(bot))
