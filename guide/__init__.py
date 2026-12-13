@@ -1,5 +1,5 @@
 
-from .editable_guide import EditableGuide
+from .guide import EditableGuide
 
 
 async def setup(bot):
