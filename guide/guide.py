@@ -454,7 +454,7 @@ class EditableGuide(commands.Cog):
             )
 
             await message.edit(
-                view=PublishedGuideView(self)
+                await message.edit(view=None)
             )
 
         except (
