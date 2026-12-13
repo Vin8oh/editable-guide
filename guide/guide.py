@@ -342,14 +342,13 @@ class EditableGuide(commands.Cog):
         try:
             if message is None:
                 message = await channel.send(
-                    embed=embed,
-                    view=view,
-                )
+    embed=embed
+)
             else:
                 await message.edit(
-                    embed=embed,
-                    view=view,
-                )
+    embed=embed,
+    view=None,
+)
 
         except (
             discord.Forbidden,
