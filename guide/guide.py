@@ -271,8 +271,6 @@ class EditableGuide(commands.Cog):
         self.coll = bot.api.get_plugin_partition(self)
         self._startup_synced = False
 
-        self.bot.add_view(PublishedGuideView(self))
-
     async def get_record(self):
         record = await self.coll.find_one(
             {"_id": GUIDE_DOCUMENT_ID}
@@ -324,7 +322,6 @@ class EditableGuide(commands.Cog):
             editor=editor,
         )
 
-        view = PublishedGuideView(self)
         message = None
 
         message_id = record.get("message_id")
